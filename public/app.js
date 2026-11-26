@@ -1193,12 +1193,14 @@ async function teamTab(body, project) {
 }
 
 /* ------------------------------------------------------------ activity */
+
 async function activityTab(body, project) {
   const items = await api(`/projects/${project.id}/activity`);
   body.replaceChildren(items.length
     ? el('div', { class: 'card' }, items.map((item) => activityRow(item)))
     : emptyState('activity', 'Пока ничего не происходило', 'Здесь появится история изменений по проекту.'));
 }
+message_posted: ['chat', 'написал сообщение'],
 
 /* ============================================================ boot */
 window.addEventListener('hashchange', render);
