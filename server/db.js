@@ -94,15 +94,30 @@ CREATE INDEX IF NOT EXISTS idx_comments_task ON task_comments(task_id);
 `);
 
 // Bring databases created by an earlier version up to the current schema.
+// Bring databases created by an earlier version up to the current schema.
 const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
-const addColumn = (table, column, definition) => {
-  if (!columns(table).includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+const addColumn = (table, column, definition, backfill) => {
+  if (columns(table).includes(column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  if (backfill) db.exec(`UPDATE ${table} SET ${column} = ${backfill}`);
 };
 
-addColumn('users', 'created_at', "TEXT DEFAULT CURRENT_TIMESTAMP");
+addColumn('users', 'created_at', 'TEXT', "datetime('now')");
 addColumn('projects', 'archived', 'INTEGER NOT NULL DEFAULT 0');
-addColumn('members', 'joined_at', "TEXT DEFAULT CURRENT_TIMESTAMP");
+addColumn('members', 'joined_at', 'TEXT', "datetime('now')");
 addColumn('tasks', 'created_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+
+// В старой базе у добавленных колонок нет default, поэтому дату новым строкам ставят триггеры.
+// В свежей базе default уже есть, и триггеры не срабатывают.
+db.exec(`
+CREATE TRIGGER IF NOT EXISTS users_created_at AFTER INSERT ON users
+WHEN NEW.created_at IS NULL
+BEGIN UPDATE users SET created_at = datetime('now') WHERE id = NEW.id; END;
+
+CREATE TRIGGER IF NOT EXISTS members_joined_at AFTER INSERT ON members
+WHEN NEW.joined_at IS NULL
+BEGIN UPDATE members SET joined_at = datetime('now') WHERE rowid = NEW.rowid; END;
+`);
 
 /** Record something that happened in a project, for the activity feed. */
 function logActivity(projectId, userId, kind, subject = '', targetId = null) {
