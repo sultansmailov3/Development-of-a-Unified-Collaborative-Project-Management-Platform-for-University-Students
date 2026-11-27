@@ -517,3 +517,22 @@ test('служебные маршруты отвечают предсказуе�
     'любой не-API путь отдаёт оболочку приложения');
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
 });
+
+test('задачу удаляет только её автор, владелец или менеджерё', async () => {
+  const owner = await makeUser('Владелец задачи');
+  const author = awaitmakeUser(' Автор задачи');
+  const other  = await makeUser('Другой участник');
+  const id = await makeProject(owner);
+  for (const u of [author, other])
+    await call('POST', '/api/projects/${id}/members', { token: owner.token, body: {email: u.email} });
+
+  const created = await call('POST', '/api/projects/${id}/tasks', { token: author.token, body: { title: ' Задача автора'} } );
+  const tid = created.data.id;
+
+  const denied = await call('DELETE', '/api/projects/${id}/tasks/${tid}', { token: other.token });
+  assert.equal(denied.status, 403, 'Чужую задачу участник удалить не может');
+
+  const byAuthor = await call('DELETE', '/api/projects/${id}/tasks/${tid}', {token: author.token });
+  assert.equal(byAuthor.status, 200, 'Автор удалает свою задачу');
+
+});
