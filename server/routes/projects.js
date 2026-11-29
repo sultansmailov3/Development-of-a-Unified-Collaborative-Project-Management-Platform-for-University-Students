@@ -137,13 +137,8 @@ router.post('/:id/invites', canManage, (req, res) => {
   res.status(201).json({ token, role, expires_at: expires });
 });
 
-router.delete('/:id/tasks/:id/:tid', (req, res) => {
-  const task = db.prepare('SELECT * FROM tasks WHERE id =? AND project_id=?').get(req.params.tid, req.pid);
-  if (!task) return res.status(404).json({ error: 'Задача не найдена' });
-  if (!mayModerate(req, task.created_by)) 
-    return res.status(403).json({ error: "Нельзя удалить чужую задачу" });
-  db.prepare('DELETE FROM tasks WHERE id=?').run(task.id);
-  logActivity(req.pid, req.user.id, 'task_deleted', task.title, task.id);
+router.delete('/:id/invites/:token', canManage, (req, res) => {
+  db.prepare('DELETE FROM invites WHERE token=? AND project_id=?').run(req.params.token, req.pid);
   res.json({ ok: true });
 });
 
@@ -337,6 +332,8 @@ router.patch('/:id/tasks/:tid', (req, res) => {
 router.delete('/:id/tasks/:tid', (req, res) => {
   const task = db.prepare('SELECT * FROM tasks WHERE id=? AND project_id=?').get(req.params.tid, req.pid);
   if (!task) return res.status(404).json({ error: 'Задача не найдена' });
+  if (!mayModerate(req, task.created_by))
+    return res.status(403).json({ error: 'Нельзя удалить чужую задачу' });
   db.prepare('DELETE FROM tasks WHERE id=?').run(task.id);
   logActivity(req.pid, req.user.id, 'task_deleted', task.title, task.id);
   res.json({ ok: true });
@@ -382,6 +379,7 @@ router.post('/:id/messages', (req, res) => {
   if (!body) return res.status(400).json({ error: 'Сообщение не может быть пустым' });
   const id = db.prepare('INSERT INTO messages(project_id,user_id,body) VALUES(?,?,?)')
     .run(req.pid, req.user.id, body).lastInsertRowid;
+    logActivity(req.pid, req.user.id, 'message_posted', body.slice(0, 80));
   res.status(201).json({ id });
 });
 

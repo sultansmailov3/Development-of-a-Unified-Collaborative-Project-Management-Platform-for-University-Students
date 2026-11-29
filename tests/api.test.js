@@ -518,21 +518,23 @@ test('служебные маршруты отвечают предсказуе�
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
 });
 
-test('задачу удаляет только её автор, владелец или менеджерё', async () => {
-  const owner = await makeUser('Владелец задачи');
-  const author = awaitmakeUser(' Автор задачи');
-  const other  = await makeUser('Другой участник');
+test('задачу удаляет только её автор, владелец или менеджер', async () => {
+  const owner = await makeUser('Владелец');
+  const author = await makeUser('Автор');
+  const other = await makeUser('Другой участник');
   const id = await makeProject(owner);
-  for (const u of [author, other])
-    await call('POST', '/api/projects/${id}/members', { token: owner.token, body: {email: u.email} });
+  for (const u of [author, other]) {
+    const added = await call('POST', `/api/projects/${id}/members`, { token: owner.token, body: { email: u.email } });
+    assert.equal(added.status, 201, JSON.stringify(added.data));
+  }
 
-  const created = await call('POST', '/api/projects/${id}/tasks', { token: author.token, body: { title: ' Задача автора'} } );
+  const created = await call('POST', `/api/projects/${id}/tasks`, { token: author.token, body: { title: 'Задача автора' } });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
   const tid = created.data.id;
 
-  const denied = await call('DELETE', '/api/projects/${id}/tasks/${tid}', { token: other.token });
-  assert.equal(denied.status, 403, 'Чужую задачу участник удалить не может');
+  const denied = await call('DELETE', `/api/projects/${id}/tasks/${tid}`, { token: other.token });
+  assert.equal(denied.status, 403, JSON.stringify(denied.data));
 
-  const byAuthor = await call('DELETE', '/api/projects/${id}/tasks/${tid}', {token: author.token });
-  assert.equal(byAuthor.status, 200, 'Автор удалает свою задачу');
-
+  const byAuthor = await call('DELETE', `/api/projects/${id}/tasks/${tid}`, { token: author.token });
+  assert.equal(byAuthor.status, 200, JSON.stringify(byAuthor.data));
 });
